@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1457d9">
+  <title>SMS Verification</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --blue: #1457d9;
+      --blue-dark: #1047b4;
+      --text: #172033;
+      --muted: #687386;
+      --line: #dce2eb;
+      --surface: #ffffff;
+      --background: #f3f6fb;
+      --success: #137547;
+      --danger: #b42318;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; font-family: Arial, Helvetica, sans-serif; color: var(--text); background: var(--background); }
+    body { padding: 18px 12px 30px; }
+    .wrap { width: 100%; max-width: 560px; margin: 0 auto; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 22px;
+      box-shadow: 0 8px 28px rgba(24, 39, 75, .07);
+    }
+    .brand { text-align: center; margin-bottom: 20px; }
+    .brand h1 { font-size: 23px; margin: 0 0 7px; letter-spacing: .2px; }
+    .brand p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    label { display: block; font-size: 14px; font-weight: 700; margin: 0 0 9px; }
+    textarea {
+      display: block; width: 100%; min-height: 170px; resize: vertical;
+      padding: 13px 14px; border: 1px solid #cbd4e1; border-radius: 11px;
+      font: 16px/1.5 Arial, Helvetica, sans-serif; color: var(--text);
+      background: #fff; outline: none; overflow-wrap: anywhere;
+      -webkit-appearance: none; appearance: none;
+    }
+    textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(20,87,217,.12); }
+    .hint { color: var(--muted); font-size: 12px; line-height: 1.45; margin: 8px 1px 16px; }
+    button {
+      border: 0; border-radius: 11px; min-height: 48px; padding: 12px 18px;
+      font-size: 16px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+    }
+    .verify { width: 100%; background: var(--blue); color: #fff; }
+    .verify:hover { background: var(--blue-dark); }
+    button:disabled { opacity: .58; cursor: not-allowed; }
+    .status {
+      display: none; margin-top: 16px; padding: 12px 13px; border-radius: 10px;
+      font-size: 14px; line-height: 1.5; overflow-wrap: anywhere;
+    }
+    .status.info { display: block; color: #244a85; background: #edf4ff; border: 1px solid #cfe0ff; }
+    .status.success { display: block; color: var(--success); background: #ecfdf3; border: 1px solid #b7ebc9; }
+    .status.error { display: block; color: var(--danger); background: #fff1f0; border: 1px solid #ffd0cc; }
+    .result {
+      display: none; margin-top: 16px; padding: 16px; border: 1px solid #b7ebc9;
+      background: #f1fcf5; border-radius: 12px;
+    }
+    .result h2 { margin: 0 0 12px; color: var(--success); font-size: 18px; }
+    .code-label { color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+    .code {
+      margin: 7px 0 13px; padding: 12px; border-radius: 9px; background: #fff;
+      border: 1px dashed #80c99b; text-align: center; font-size: 21px;
+      font-weight: 800; letter-spacing: 1px; overflow-wrap: anywhere; user-select: all;
+    }
+    .days { margin: 0 0 13px; font-size: 15px; }
+    .copy { width: 100%; background: #16834f; color: #fff; }
+    .retry { display: none; width: 100%; margin-top: 9px; background: #eef2f7; color: #263449; }
+    .footer { text-align: center; margin: 15px 0 0; color: #8490a2; font-size: 11px; }
+    @media (max-width: 420px) {
+      body { padding: 10px 8px 20px; }
+      .panel { padding: 17px 14px; border-radius: 13px; }
+      .brand h1 { font-size: 21px; }
+      textarea { min-height: 190px; font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="panel">
+      <header class="brand">
+        <h1>SMS Verification</h1>
+        <p>Paste your complete payment confirmation SMS below.</p>
+      </header>
+
+      <label for="smsInput">Payment SMS message</label>
+      <textarea id="smsInput" autocomplete="off" autocapitalize="off" spellcheck="false"
+        placeholder="Paste the complete SMS message here..."></textarea>
+      <div class="hint">Paste the complete original message. Do not edit or remove any part of it.</div>
+
+      <button id="verifyButton" class="verify" type="button" onclick="submitVerification()">VERIFY</button>
+
+      <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+
+      <section id="resultBox" class="result" aria-live="polite">
+        <h2>Verification successful</h2>
+        <div class="code-label">Renewal code</div>
+        <div id="renewalCode" class="code"></div>
+        <p id="renewalDays" class="days"></p>
+        <button class="copy" type="button" onclick="copyCode()">COPY RENEWAL CODE</button>
+        <button id="retryConfirmButton" class="retry" type="button" onclick="confirmDisplayAgain()">RETRY CONFIRMATION</button>
+      </section>
+    </section>
+    <div class="footer">Secure SMS verification</div>
+  </main>
+
+  <script>
+    let activeVerificationId = '';
+    let activeCode = '';
+
+    const verifyButton = document.getElementById('verifyButton');
+    const smsInput = document.getElementById('smsInput');
+    const statusBox = document.getElementById('statusBox');
+    const resultBox = document.getElementById('resultBox');
+    const retryConfirmButton = document.getElementById('retryConfirmButton');
+
+    function setStatus(message, type) {
+      statusBox.textContent = message || '';
+      statusBox.className = 'status ' + (type || 'info');
+    }
+
+    function clearResult() {
+      resultBox.style.display = 'none';
+      retryConfirmButton.style.display = 'none';
+      activeVerificationId = '';
+      activeCode = '';
+    }
+
+    function submitVerification() {
+      const message = smsInput.value;
+      if (!message || !message.trim()) {
+        clearResult();
+        setStatus('Paste the complete SMS message first.', 'error');
+        return;
+      }
+
+      verifyButton.disabled = true;
+      verifyButton.textContent = 'CHECKING...';
+      clearResult();
+      setStatus('Checking your message, please wait.', 'info');
+
+      // Pass the complete textarea value without client-side text rewriting.
+      google.script.run
+        .withSuccessHandler(handleVerificationResponse)
+        .withFailureHandler(function () {
+          verifyButton.disabled = false;
+          verifyButton.textContent = 'VERIFY';
+          setStatus('The verification service is temporarily unavailable. Please try again.', 'error');
+        })
+        .verifySms(message);
+    }
+
+    function handleVerificationResponse(response) {
+      verifyButton.disabled = false;
+      verifyButton.textContent = 'VERIFY';
+
+      if (!response || response.ok !== true || response.status !== 'SUCCESS') {
+        clearResult();
+        setStatus(response && response.message ? response.message : 'Verification could not be completed. Please try again.', 'error');
+        return;
+      }
+
+      activeVerificationId = String(response.verificationId || '');
+      activeCode = String(response.renewalCode || '');
+
+      document.getElementById('renewalCode').textContent = activeCode;
+      document.getElementById('renewalDays').textContent = 'Valid for ' + String(response.days) + ' days.';
+      resultBox.style.display = 'block';
+      setStatus('Your renewal code is displayed below.', 'success');
+
+      // Confirm only after the result has been inserted into the visible page.
+      requestAnimationFrame(function () {
+        confirmDisplayAgain();
+      });
+    }
+
+    function confirmDisplayAgain() {
+      if (!activeVerificationId) return;
+      retryConfirmButton.disabled = true;
+      retryConfirmButton.textContent = 'CONFIRMING...';
+
+      google.script.run
+        .withSuccessHandler(function (response) {
+          retryConfirmButton.disabled = false;
+          retryConfirmButton.textContent = 'RETRY CONFIRMATION';
+          if (response && response.ok) {
+            retryConfirmButton.style.display = 'none';
+            setStatus('Verification successful. Your renewal code is ready.', 'success');
+          } else {
+            retryConfirmButton.style.display = 'block';
+            setStatus('Your code is displayed, but confirmation is still pending. Do not submit the SMS again. Tap RETRY CONFIRMATION.', 'info');
+          }
+        })
+        .withFailureHandler(function () {
+          retryConfirmButton.disabled = false;
+          retryConfirmButton.textContent = 'RETRY CONFIRMATION';
+          retryConfirmButton.style.display = 'block';
+          setStatus('Your code is displayed, but confirmation could not be saved. Tap RETRY CONFIRMATION. Do not submit the SMS again.', 'info');
+        })
+        .acknowledgeDisplay(activeVerificationId);
+    }
+
+    function copyCode() {
+      if (!activeCode) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(activeCode).then(function () {
+          setStatus('Renewal code copied.', 'success');
+        }).catch(function () {
+          fallbackCopy();
+        });
+      } else {
+        fallbackCopy();
+      }
+    }
+
+    function fallbackCopy() {
+      const field = document.createElement('textarea');
+      field.value = activeCode;
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.focus();
+      field.select();
+      try {
+        document.execCommand('copy');
+        setStatus('Renewal code copied.', 'success');
+      } catch (e) {
+        setStatus('Select and copy the renewal code manually.', 'info');
+      }
+      document.body.removeChild(field);
+    }
+
+    // Avoid accidental browser form submission or Enter-key page reload.
+    smsInput.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        submitVerification();
+      }
+    });
+  </script>
+</body>
+</html>
